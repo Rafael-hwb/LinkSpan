@@ -246,10 +246,14 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 		return "", err
 	}
 	if link.ValidDate != nil && link.ValidDate.Before(time.Now()) {
+		if err := s.cache.SetNull(ctx, fullShortURL); err != nil {
+			return "", err
+		}
 		return "", ErrShortLinkNotFound
 	}
-	if err := s.cache.Set(ctx, fullShortURL, link.OriginURL); err != nil {
+	if err := s.cache.SetWithTTL(ctx, fullShortURL, link.OriginURL, toolkit.LinkCacheValidTime(link.ValidDate)); err != nil {
 		return "", err
 	}
+	
 	return link.OriginURL, nil
 }
