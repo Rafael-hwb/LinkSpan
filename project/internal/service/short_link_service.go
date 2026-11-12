@@ -18,6 +18,7 @@ import (
 	"linkspan/project/internal/dto/req"
 	"linkspan/project/internal/dto/resp"
 	"linkspan/project/internal/repository"
+	"linkspan/project/internal/toolkit"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -66,6 +67,10 @@ func (s *ShortLinkService) Create(ctx context.Context, request req.ShortLinkCrea
 			return s.routes.Insert(ctx, tx, route)
 		})
 		if err == nil {
+			if err := s.cache.SetWithTTL(ctx, link.FullShortURL, link.OriginURL, toolkit.LinkCacheValidTime(link.ValidDate)); err != nil {
+				return response, err
+			}
+
 			if err := s.bloom.Add(ctx, link.FullShortURL); err != nil {
 				return response, err
 			}
