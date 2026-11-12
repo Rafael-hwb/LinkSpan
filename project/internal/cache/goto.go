@@ -118,3 +118,10 @@ func (c *ShortLinkGotoCache) SetNull(ctx context.Context, fullShortURL string) e
 	}
 	return nil
 }
+
+func (c *ShortLinkGotoCache) SetWithTTL(ctx context.Context, fullShortURL, originURL string, ttl time.Duration) error {
+	if err := c.client.Set(ctx, gotoCacheKey(fullShortURL), originURL, ttl).Err(); err != nil {
+		return fmt.Errorf("写入短链接跳转缓存失败: %w", err)
+	}
+	return nil
+}
