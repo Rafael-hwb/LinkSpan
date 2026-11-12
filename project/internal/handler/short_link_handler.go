@@ -1,6 +1,7 @@
 package handler
 
 import (
+	_ "embed"
 	"errors"
 	"net/http"
 	"strings"
@@ -87,11 +88,18 @@ func (h *ShortLinkHandler) RestoreURL(c *gin.Context) {
 	origin, err := h.service.RestoreURL(c.Request.Context(), fullShortURL)
 	if err != nil {
 		if errors.Is(err, service.ErrShortLinkNotFound) {
-			c.Status(http.StatusNotFound)
+			c.Redirect(http.StatusFound, "/page/notfound")
 			return
 		}
 		_ = c.Error(err)
 		return
 	}
 	c.Redirect(http.StatusFound, origin)
+}
+
+//go:embed pages/notfound.html
+var notFoundPage []byte
+
+func (h *ShortLinkHandler) NotFound(c *gin.Context) {
+	c.Data(http.StatusOK, "text/html; charset=utf-8", notFoundPage)
 }

@@ -23,5 +23,6 @@ func Register(r *gin.Engine, shortLinkHandler *handler.ShortLinkHandler) {
 
 	projectGroup.POST("/update", shortLinkHandler.Update)
 
+	r.GET("/page/notfound", shortLinkHandler.NotFound)
 	r.NoRoute(shortLinkHandler.RestoreURL)
 }
