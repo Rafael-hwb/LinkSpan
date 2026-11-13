@@ -207,3 +207,17 @@ func (r *ShortLinkRepository) ListRecycleBinByGID(ctx context.Context, gid strin
 	}
 	return links, nil
 }
+
+func (r *ShortLinkRepository) RecoverFromRecycleBin(ctx context.Context, gid, fullShortURL string) error {
+	query := fmt.Sprintf(`
+		UPDATE %s
+		SET enable_status = 0, update_time = NOW()
+		WHERE gid = ? AND full_short_url = ? AND enable_status = 1 AND del_flag = 0
+	`, ShortLinkTableName(gid))
+
+	_, err := r.db.ExecContext(ctx, query, gid, fullShortURL)
+	if err != nil {
+		return fmt.Errorf("恢复短链接失败: %w", err)
+	}
+	return nil
+}

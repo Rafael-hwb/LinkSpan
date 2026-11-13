@@ -29,6 +29,8 @@ func Register(r *gin.Engine, shortLinkHandler *handler.ShortLinkHandler, urlTitl
 
 	projectGroup.GET("/recycle-bin/page", recycleBinHandler.Page)
 
+	projectGroup.POST("/recycle-bin/recover", recycleBinHandler.Recover)
+
 	r.GET("/page/notfound", shortLinkHandler.NotFound)
 	r.NoRoute(shortLinkHandler.RestoreURL)
 }

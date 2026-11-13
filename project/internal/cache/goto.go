@@ -132,3 +132,10 @@ func (c *ShortLinkGotoCache) Delete(ctx context.Context, fullShortURL string) er
 	}
 	return nil
 }
+
+func (c *ShortLinkGotoCache) DeleteNull(ctx context.Context, fullShortURL string) error {
+	if err := c.client.Del(ctx, gotoNullCacheKey(fullShortURL)).Err(); err != nil {
+		return fmt.Errorf("删除短链接空缓存失败: %w", err)
+	}
+	return nil
+}

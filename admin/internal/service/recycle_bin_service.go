@@ -49,3 +49,11 @@ func (s *RecycleBinService) Page(ctx context.Context, request req.RecycleBinPage
 	query.Set("size", strconv.FormatInt(int64(request.Size), 10))
 	return s.core.Call(ctx, http.MethodGet, "/recycle-bin/page?"+query.Encode(), nil)
 }
+
+func (s *RecycleBinService) Recover(ctx context.Context, request req.RecycleBinRecoverReq) (result.Result[json.RawMessage], error) {
+	request.GID = strings.TrimSpace(request.GID)
+	if err := s.groups.RequireOwnedGroup(ctx, request.GID); err != nil {
+		return result.Result[json.RawMessage]{}, err
+	}
+	return s.core.Call(ctx, http.MethodPost, "/recycle-bin/recover", request)
+}

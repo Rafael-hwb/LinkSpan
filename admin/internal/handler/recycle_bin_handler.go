@@ -50,3 +50,20 @@ func (h *RecycleBinHandler) Page(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, reply)
 }
+
+func (h *RecycleBinHandler) Recover(c *gin.Context) {
+	var request req.RecycleBinRecoverReq
+	if err := c.ShouldBindJSON(&request); err != nil {
+		_ = c.Error(exception.FromBindError(err))
+		c.Abort()
+		return
+	}
+
+	reply, err := h.service.Recover(c.Request.Context(), request)
+	if err != nil {
+		_ = c.Error(err)
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, reply)
+}

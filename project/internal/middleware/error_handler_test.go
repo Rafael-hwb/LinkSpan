@@ -35,6 +35,7 @@ func TestShortLinkErrorResponses(t *testing.T) {
 		{"GET", "/api/short-link/v1/title", "", "A000003", "目标网址不能为空"},
 		{"POST", "/api/short-link/v1/recycle-bin/save", "{", "A000002", "请求体格式错误"},
 		{"GET", "/api/short-link/v1/recycle-bin/page", "", "A000003", "分组标识列表不能为空"},
+		{"POST", "/api/short-link/v1/recycle-bin/recover", "{", "A000002", "请求体格式错误"},
 		{"GET", "/timeout", "", "B000100", "系统执行超时"},
 		{"GET", "/failure", "", "B000001", "系统执行错误"},
 		{"GET", "/panic", "", "B000001", "系统执行错误"},
