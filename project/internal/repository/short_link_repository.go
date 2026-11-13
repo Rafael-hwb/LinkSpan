@@ -90,7 +90,7 @@ func (r *ShortLinkRepository) PageByGID(ctx context.Context, gid string, limit, 
 		return nil, 0, fmt.Errorf("统计分组短链接失败: %w", err)
 	}
 
-	query := "SELECT gid, full_short_url, origin_url, COALESCE(`describe`, '') " + filter +
+	query := "SELECT gid, full_short_url, origin_url, COALESCE(`describe`, ''), COALESCE(favicon, '') " + filter +
 		" ORDER BY create_time DESC, id DESC LIMIT ? OFFSET ?"
 
 	rows, err := r.db.QueryContext(ctx, query, gid, limit, offset)
@@ -102,7 +102,7 @@ func (r *ShortLinkRepository) PageByGID(ctx context.Context, gid string, limit, 
 	links := make([]entity.ShortLinkDO, 0)
 	for rows.Next() {
 		var link entity.ShortLinkDO
-		if err := rows.Scan(&link.GID, &link.FullShortURL, &link.OriginURL, &link.Describe); err != nil {
+		if err := rows.Scan(&link.GID, &link.FullShortURL, &link.OriginURL, &link.Describe, &link.Favicon); err != nil {
 			return nil, 0, fmt.Errorf("读取短链接失败: %w", err)
 		}
 		links = append(links, link)

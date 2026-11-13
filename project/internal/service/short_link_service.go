@@ -48,6 +48,8 @@ func (s *ShortLinkService) Create(ctx context.Context, request req.ShortLinkCrea
 		return response, err
 	}
 
+	link.Favicon = getFavicon(ctx, link.OriginURL)
+
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -153,6 +155,7 @@ func (s *ShortLinkService) Page(ctx context.Context, request req.ShortLinkPageRe
 			FullShortURL: "http://" + link.FullShortURL,
 			OriginURL:    link.OriginURL,
 			Describe:     link.Describe,
+			Favicon:      link.Favicon,
 		})
 	}
 
@@ -254,6 +257,6 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 	if err := s.cache.SetWithTTL(ctx, fullShortURL, link.OriginURL, toolkit.LinkCacheValidTime(link.ValidDate)); err != nil {
 		return "", err
 	}
-	
+
 	return link.OriginURL, nil
 }

@@ -12,4 +12,5 @@ type ShortLinkPageItem struct {
 	FullShortURL string `json:"fullShortUrl"`
 	OriginURL    string `json:"originUrl"`
 	Describe     string `json:"describe"`
+	Favicon      string `json:"favicon"`
 }
