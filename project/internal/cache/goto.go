@@ -125,3 +125,10 @@ func (c *ShortLinkGotoCache) SetWithTTL(ctx context.Context, fullShortURL, origi
 	}
 	return nil
 }
+
+func (c *ShortLinkGotoCache) Delete(ctx context.Context, fullShortURL string) error {
+	if err := c.client.Del(ctx, gotoCacheKey(fullShortURL)).Err(); err != nil {
+		return fmt.Errorf("删除短链接跳转缓存失败: %w", err)
+	}
+	return nil
+}

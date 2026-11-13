@@ -46,8 +46,6 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine,
 		return fmt.Errorf("标记过滤器就绪失败: %w", err)
 	}
 
-	
-
 	groupRepository := repository.NewGroupRepository(db)
 	groupUniqueRepository := repository.NewGroupUniqueRepository(db)
 	groupLock := cache.NewGroupCreateLock(redisClient)
@@ -71,9 +69,12 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine,
 	userService := service.NewUserService(userRepository, userBloom, userLock, userSession, groupService)
 	userHandler := handler.NewUserHandler(userService)
 
-	shortLinkService := service.NewShortLinkService(groupService, remote.NewShortLinkClient())
+	core := remote.NewShortLinkClient()
+	shortLinkService := service.NewShortLinkService(groupService, core)
 	shortLinkHandler := handler.NewShortLinkHandler(shortLinkService)
-	router.Register(r, userHandler, groupHandler, shortLinkHandler, middleware.RequireLogin(userSession))
+	recycleBinService := service.NewRecycleBinService(groupService, core)
+	recycleBinHandler := handler.NewRecycleBinHandler(recycleBinService)
+	router.Register(r, userHandler, groupHandler, shortLinkHandler, recycleBinHandler, middleware.RequireLogin(userSession))
 
 	return nil
 }

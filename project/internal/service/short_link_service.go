@@ -244,6 +244,9 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 	link, err := s.links.FindEnabledByGIDAndFullShortURL(ctx, route.GID, route.FullShortURL)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
+			if err := s.cache.SetNull(ctx, fullShortURL); err != nil {
+				return "", err
+			}
 			return "", ErrShortLinkNotFound
 		}
 		return "", err

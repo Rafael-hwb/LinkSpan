@@ -1,0 +1,35 @@
+package handler
+
+import (
+	"linkspan/internal/common/convention/exception"
+	"linkspan/internal/common/convention/result"
+	"linkspan/project/internal/dto/req"
+	"linkspan/project/internal/service"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type RecycleBinHandler struct {
+	service *service.RecycleBinService
+}
+
+func NewRecycleBinHandler(s *service.RecycleBinService) *RecycleBinHandler {
+	return &RecycleBinHandler{service: s}
+}
+
+func (h *RecycleBinHandler) Save(c *gin.Context) {
+	var request req.RecycleBinSaveReq
+	if err := c.ShouldBindJSON(&request); err != nil {
+		_ = c.Error(exception.FromBindError(err))
+		c.Abort()
+		return
+	}
+
+	if err := h.service.Save(c.Request.Context(), request); err != nil {
+		_ = c.Error(err)
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, result.Success[any](nil))
+}

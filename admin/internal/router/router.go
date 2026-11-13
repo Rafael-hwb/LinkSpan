@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func Register(r *gin.Engine, userHandler *handler.UserHandler, groupHandler *handler.GroupHandler, shortLinkHandler *handler.ShortLinkHandler, requireLogin gin.HandlerFunc) {
+func Register(r *gin.Engine, userHandler *handler.UserHandler, groupHandler *handler.GroupHandler, shortLinkHandler *handler.ShortLinkHandler, recycleBinHandler *handler.RecycleBinHandler, requireLogin gin.HandlerFunc) {
 	adminGroup := r.Group("/api/short-link/admin/v1")
 
 	adminGroup.GET("/health", func(c *gin.Context) {
@@ -46,4 +46,5 @@ func Register(r *gin.Engine, userHandler *handler.UserHandler, groupHandler *han
 	adminGroup.GET("/page", requireLogin, shortLinkHandler.Page)
 	adminGroup.POST("/update", requireLogin, shortLinkHandler.Update)
 	adminGroup.GET("/title", requireLogin, shortLinkHandler.GetTitleByUrl)
+	adminGroup.POST("/recycle-bin/save", requireLogin, recycleBinHandler.Save)
 }
