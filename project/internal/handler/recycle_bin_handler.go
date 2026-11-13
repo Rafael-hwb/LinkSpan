@@ -35,7 +35,7 @@ func (h *RecycleBinHandler) Save(c *gin.Context) {
 }
 
 func (h *RecycleBinHandler) Page(c *gin.Context) {
-	var request req.ShortLinkPageReq
+	var request req.RecycleBinPageReq
 	if err := c.ShouldBindQuery(&request); err != nil {
 		_ = c.Error(exception.FromBindError(err))
 		c.Abort()

@@ -7,12 +7,12 @@ import (
 	"linkspan/admin/internal/cache"
 	"linkspan/admin/internal/common/biz/usercontext"
 	"linkspan/admin/internal/common/convention/errorcode"
-	"linkspan/internal/common/convention/exception"
 	"linkspan/admin/internal/dao/entity"
 	"linkspan/admin/internal/dto/req"
 	"linkspan/admin/internal/dto/resp"
 	"linkspan/admin/internal/repository"
 	"linkspan/admin/internal/toolkit"
+	"linkspan/internal/common/convention/exception"
 	"log"
 	"strings"
 	"time"
@@ -256,7 +256,6 @@ func (s *GroupService) RequireOwnedGroup(ctx context.Context, gid string) error 
 	return nil
 }
 
-
 func (s *GroupService) InsertGroupInTx(ctx context.Context, tx *sql.Tx, username, name string) (string, error) {
 	for attempt := 0; attempt < 10; attempt++ {
 		gid, err := s.saveGroupUniqueReturnGID(ctx, tx)
@@ -268,10 +267,10 @@ func (s *GroupService) InsertGroupInTx(ctx context.Context, tx *sql.Tx, username
 		}
 
 		group := entity.GroupDO{
-			GID:        gid,
-			Name:       name,
-			Username:   username,
-			SortOrder:  0,
+			GID:       gid,
+			Name:      name,
+			Username:  username,
+			SortOrder: 0,
 		}
 
 		if err := s.groupRepository.Insert(ctx, tx, group); err != nil {
@@ -282,4 +281,20 @@ func (s *GroupService) InsertGroupInTx(ctx context.Context, tx *sql.Tx, username
 	}
 
 	return "", exception.NewServiceError(errorcode.GroupGIDGenerateFailed)
+}
+
+func (s *GroupService) ListOwnedGIDs(ctx context.Context) ([]string, error) {
+	username, ok := usercontext.Username(ctx)
+	if !ok {
+		return nil, exception.NewServiceError(errorcode.LoginRequired)
+	}
+	groups, err := s.groupRepository.ListByUsername(ctx, username)
+	if err != nil {
+		return nil, err
+	}
+	gids := make([]string, 0, len(groups))
+	for _, group := range groups {
+		gids = append(gids, group.GID)
+	}
+	return gids, nil
 }

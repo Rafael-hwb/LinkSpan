@@ -69,6 +69,8 @@ func fieldLabel(field string) string {
 		return "邮箱"
 	case "GID", "gid":
 		return "分组标识"
+	case "GidList", "gidList":
+		return "分组标识列表"
 	case "OriginGID", "originGid":
 		return "原分组标识"
 	case "OriginURL", "originUrl":

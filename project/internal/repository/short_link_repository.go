@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"linkspan/project/internal/dao/entity"
+	"time"
 )
 
 type ShortLinkRepository struct {
@@ -166,34 +167,43 @@ func (r *ShortLinkRepository) MoveToRecycleBin(ctx context.Context, gid, fullSho
 	return nil
 }
 
-func (r *ShortLinkRepository) PageRecycleBinByGID(ctx context.Context, gid string, limit, offset int64) ([]entity.ShortLinkDO, int64, error) {
-	filter := fmt.Sprintf("FROM %s WHERE gid = ? AND enable_status = 1 AND del_flag = 0", ShortLinkTableName(gid))
+type RecycleBinLink struct {
+	GID          string
+	FullShortURL string
+	OriginURL    string
+	Describe     string
+	Favicon      string
+	ID           int64
+	UpdateTime   time.Time
+}
 
-	var total int64
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) "+filter, gid).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("统计回收站短链接失败: %w", err)
-	}
+func (r *ShortLinkRepository) ListRecycleBinByGID(ctx context.Context, gid string) ([]RecycleBinLink, error) {
+	query := fmt.Sprintf(
+		"SELECT gid, full_short_url, origin_url, COALESCE(`describe`, ''), COALESCE(favicon, ''), update_time, id FROM %s WHERE gid = ? AND enable_status = 1 AND del_flag = 0",
+		ShortLinkTableName(gid),
+	)
 
-	query := "SELECT gid, full_short_url, origin_url, COALESCE(`describe`, ''), COALESCE(favicon, '') " + filter +
-		" ORDER BY create_time DESC, id DESC LIMIT ? OFFSET ?"
-
-	rows, err := r.db.QueryContext(ctx, query, gid, limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, gid)
 	if err != nil {
-		return nil, 0, fmt.Errorf("分页查询回收站短链接失败: %w", err)
+		return nil, fmt.Errorf("查询回收站短链接失败: %w", err)
 	}
 	defer rows.Close()
 
-	links := make([]entity.ShortLinkDO, 0)
+	links := make([]RecycleBinLink, 0)
 	for rows.Next() {
-		var link entity.ShortLinkDO
-		if err := rows.Scan(&link.GID, &link.FullShortURL, &link.OriginURL, &link.Describe, &link.Favicon); err != nil {
-			return nil, 0, fmt.Errorf("读取回收站短链接失败: %w", err)
+		var link RecycleBinLink
+		var updateTime sql.NullTime
+		if err := rows.Scan(&link.GID, &link.FullShortURL, &link.OriginURL, &link.Describe, &link.Favicon, &updateTime, &link.ID); err != nil {
+			return nil, fmt.Errorf("读取回收站短链接失败: %w", err)
+		}
+		if updateTime.Valid {
+			link.UpdateTime = updateTime.Time
 		}
 		links = append(links, link)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("遍历回收站短链接失败: %w", err)
-	}
 
-	return links, total, nil
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历回收站短链接失败: %w", err)
+	}
+	return links, nil
 }
