@@ -66,3 +66,19 @@ func (h *RecycleBinHandler) Recover(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, result.Success[any](nil))
 }
+
+func (h *RecycleBinHandler) Remove(c *gin.Context) {
+	var request req.RecycleBinRemoveReq
+	if err := c.ShouldBindJSON(&request); err != nil {
+		_ = c.Error(exception.FromBindError(err))
+		c.Abort()
+		return
+	}
+
+	if err := h.service.Remove(c.Request.Context(), request); err != nil {
+		_ = c.Error(err)
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, result.Success[any](nil))
+}

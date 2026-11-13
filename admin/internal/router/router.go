@@ -49,4 +49,5 @@ func Register(r *gin.Engine, userHandler *handler.UserHandler, groupHandler *han
 	adminGroup.POST("/recycle-bin/save", requireLogin, recycleBinHandler.Save)
 	adminGroup.GET("/recycle-bin/page", requireLogin, recycleBinHandler.Page)
 	adminGroup.POST("/recycle-bin/recover", requireLogin, recycleBinHandler.Recover)
+	adminGroup.POST("/recycle-bin/remove", requireLogin, recycleBinHandler.Remove)
 }

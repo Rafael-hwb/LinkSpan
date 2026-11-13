@@ -122,3 +122,24 @@ func (s *RecycleBinService) Recover(ctx context.Context, request req.RecycleBinR
 	}
 	return s.cache.DeleteNull(ctx, fullShortURL)
 }
+
+func (s *RecycleBinService) Remove(ctx context.Context, request req.RecycleBinRemoveReq) error {
+	gid := strings.TrimSpace(request.GID)
+
+	const prefix = "localhost:8002/"
+
+	fullShortURL := strings.TrimPrefix(strings.TrimSpace(request.FullShortURL), "http://")
+	suffix, ok := strings.CutPrefix(fullShortURL, prefix)
+	if !ok || len(suffix) != 8 {
+		return &exception.ServiceError{Code: errorcode.ParameterInvalid.Code, Message: "短地址格式错误"}
+	}
+
+	if _, err := hex.DecodeString(suffix); err != nil || suffix != strings.ToLower(suffix) {
+		return &exception.ServiceError{Code: errorcode.ParameterInvalid.Code, Message: "短地址后缀格式错误"}
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	return s.links.RemoveFromRecycleBin(ctx, gid, fullShortURL)
+}

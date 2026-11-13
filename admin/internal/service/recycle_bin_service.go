@@ -57,3 +57,11 @@ func (s *RecycleBinService) Recover(ctx context.Context, request req.RecycleBinR
 	}
 	return s.core.Call(ctx, http.MethodPost, "/recycle-bin/recover", request)
 }
+
+func (s *RecycleBinService) Remove(ctx context.Context, request req.RecycleBinRemoveReq) (result.Result[json.RawMessage], error) {
+	request.GID = strings.TrimSpace(request.GID)
+	if err := s.groups.RequireOwnedGroup(ctx, request.GID); err != nil {
+		return result.Result[json.RawMessage]{}, err
+	}
+	return s.core.Call(ctx, http.MethodPost, "/recycle-bin/remove", request)
+}
