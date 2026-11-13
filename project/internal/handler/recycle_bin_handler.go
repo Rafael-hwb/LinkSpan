@@ -33,3 +33,20 @@ func (h *RecycleBinHandler) Save(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, result.Success[any](nil))
 }
+
+func (h *RecycleBinHandler) Page(c *gin.Context) {
+	var request req.ShortLinkPageReq
+	if err := c.ShouldBindQuery(&request); err != nil {
+		_ = c.Error(exception.FromBindError(err))
+		c.Abort()
+		return
+	}
+
+	response, err := h.service.Page(c.Request.Context(), request)
+	if err != nil {
+		_ = c.Error(err)
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, result.Success(response))
+}

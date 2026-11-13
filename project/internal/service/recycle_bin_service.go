@@ -7,6 +7,7 @@ import (
 	"linkspan/internal/common/convention/exception"
 	"linkspan/project/internal/cache"
 	"linkspan/project/internal/dto/req"
+	"linkspan/project/internal/dto/resp"
 	"linkspan/project/internal/repository"
 	"strings"
 	"time"
@@ -40,4 +41,33 @@ func (s *RecycleBinService) Save(ctx context.Context, request req.RecycleBinSave
 		return err
 	}
 	return s.cache.Delete(ctx, fullShortURL)
+}
+
+func (s *RecycleBinService) Page(ctx context.Context, request req.ShortLinkPageReq) (resp.ShortLinkPageResp, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	size := int64(request.Size)
+	offset := (int64(request.Current) - 1) * size
+	links, total, err := s.links.PageRecycleBinByGID(ctx, request.GID, size, offset)
+	if err != nil {
+		return resp.ShortLinkPageResp{}, err
+	}
+
+	result := resp.ShortLinkPageResp{
+		Records: make([]resp.ShortLinkPageItem, 0, len(links)),
+		Total:   total, Current: request.Current, Size: request.Size,
+	}
+
+	for _, link := range links {
+		result.Records = append(result.Records, resp.ShortLinkPageItem{
+			GID:          link.GID,
+			FullShortURL: "http://" + link.FullShortURL,
+			OriginURL:    link.OriginURL,
+			Describe:     link.Describe,
+			Favicon:      link.Favicon,
+		})
+	}
+
+	return result, nil
 }
