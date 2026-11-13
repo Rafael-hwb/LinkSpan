@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func Register(r *gin.Engine, shortLinkHandler *handler.ShortLinkHandler) {
+func Register(r *gin.Engine, shortLinkHandler *handler.ShortLinkHandler, urlTitleHandler *handler.UrlTitleHandler) {
 	projectGroup := r.Group("/api/short-link/v1")
 
 	projectGroup.GET("health", func(c *gin.Context) {
@@ -22,6 +22,8 @@ func Register(r *gin.Engine, shortLinkHandler *handler.ShortLinkHandler) {
 	projectGroup.GET("/page", shortLinkHandler.Page)
 
 	projectGroup.POST("/update", shortLinkHandler.Update)
+
+	projectGroup.GET("/title", urlTitleHandler.GetTitleByUrl)
 
 	r.GET("/page/notfound", shortLinkHandler.NotFound)
 	r.NoRoute(shortLinkHandler.RestoreURL)

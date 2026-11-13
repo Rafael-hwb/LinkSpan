@@ -45,4 +45,5 @@ func Register(r *gin.Engine, userHandler *handler.UserHandler, groupHandler *han
 
 	adminGroup.GET("/page", requireLogin, shortLinkHandler.Page)
 	adminGroup.POST("/update", requireLogin, shortLinkHandler.Update)
+	adminGroup.GET("/title", requireLogin, shortLinkHandler.GetTitleByUrl)
 }

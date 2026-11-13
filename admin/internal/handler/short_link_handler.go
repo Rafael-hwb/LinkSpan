@@ -66,3 +66,19 @@ func (h *ShortLinkHandler) Update(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, reply)
 }
+
+func (h *ShortLinkHandler) GetTitleByUrl(c *gin.Context) {
+	var request req.UrlTitleReq
+	if err := c.ShouldBindQuery(&request); err != nil {
+		_ = c.Error(exception.FromBindError(err))
+		c.Abort()
+		return
+	}
+	reply, err := h.service.GetTitleByUrl(c.Request.Context(), request.URL)
+	if err != nil {
+		_ = c.Error(err)
+		c.Abort()
+		return
+	}
+	c.JSON(http.StatusOK, reply)
+}

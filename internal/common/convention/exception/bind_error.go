@@ -75,6 +75,8 @@ func fieldLabel(field string) string {
 		return "原始网址"
 	case "FullShortURL", "fullShortUrl":
 		return "短地址"
+	case "URL", "Url", "url":
+		return "目标网址"
 	case "Current", "current":
 		return "页码"
 	case "Size", "size":

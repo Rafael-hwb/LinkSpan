@@ -32,6 +32,7 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine, db *sql.DB, redisClient 
 		return err
 	}
 	shortLinkService := service.NewShortLinkService(&links, routes, gotoCache, bloom)
-	router.Register(r, handler.NewShortLinkHandler(shortLinkService))
+	urlTitleService := service.NewUrlTitleService()
+	router.Register(r, handler.NewShortLinkHandler(shortLinkService), handler.NewUrlTitleHandler(urlTitleService))
 	return nil
 }

@@ -56,3 +56,9 @@ func (s *ShortLinkService) Update(ctx context.Context, request req.ShortLinkUpda
 	}
 	return s.core.Call(ctx, http.MethodPost, "/update", request)
 }
+
+func (s *ShortLinkService) GetTitleByUrl(ctx context.Context, rawURL string) (result.Result[json.RawMessage], error) {
+	query := url.Values{}
+	query.Set("url", rawURL)
+	return s.core.Call(ctx, http.MethodGet, "/title?"+query.Encode(), nil)
+}

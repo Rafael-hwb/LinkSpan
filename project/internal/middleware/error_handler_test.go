@@ -20,7 +20,7 @@ import (
 func TestShortLinkErrorResponses(t *testing.T) {
 	engine := gin.New()
 	engine.Use(middleware.ErrorHandler())
-	router.Register(engine, handler.NewShortLinkHandler(service.NewShortLinkService(nil, nil, nil, nil)))
+	router.Register(engine, handler.NewShortLinkHandler(service.NewShortLinkService(nil, nil, nil, nil)), handler.NewUrlTitleHandler(service.NewUrlTitleService()))
 	engine.GET("/timeout", func(c *gin.Context) { _ = c.Error(context.DeadlineExceeded) })
 	engine.GET("/failure", func(c *gin.Context) { _ = c.Error(errors.New("internal detail")) })
 	engine.GET("/panic", func(c *gin.Context) { panic("internal detail") })
@@ -32,6 +32,7 @@ func TestShortLinkErrorResponses(t *testing.T) {
 		{"GET", "/api/short-link/v1/page", "", "A000003", "分组标识不能为空"},
 		{"POST", "/api/short-link/v1/update", "{", "A000002", "请求体格式错误"},
 		{"POST", "/api/short-link/v1/update", `{"gid":"group","originGid":"group","fullShortUrl":"localhost:8002/12345678","originUrl":"invalid","validDateType":0}`, "A000003", "originUrl 须为完整的 HTTP 或 HTTPS 地址"},
+		{"GET", "/api/short-link/v1/title", "", "A000003", "目标网址不能为空"},
 		{"GET", "/timeout", "", "B000100", "系统执行超时"},
 		{"GET", "/failure", "", "B000001", "系统执行错误"},
 		{"GET", "/panic", "", "B000001", "系统执行错误"},
