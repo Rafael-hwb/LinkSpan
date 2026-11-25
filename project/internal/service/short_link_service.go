@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -26,14 +27,16 @@ import (
 type ShortLinkService struct {
 	links  *repository.ShortLinkRepository
 	routes *repository.ShortLinkGotoRepository
+	stats  *repository.LinkAccessStatsRepository
 	cache  *cache.ShortLinkGotoCache
 	bloom  *cache.ShortLinkBloom
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom) *ShortLinkService {
 	return &ShortLinkService{
 		links:  links,
 		routes: routes,
+		stats:  stats,
 		cache:  cache,
 		bloom:  bloom,
 	}
@@ -201,6 +204,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", err
 	} else if ok {
+		s.recordPV(ctx, fullShortURL, "")
 		return origin, nil
 	}
 
@@ -227,6 +231,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", err
 	} else if ok {
+		s.recordPV(ctx, fullShortURL, "")
 		return origin, nil
 	}
 
@@ -261,5 +266,45 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) 
 		return "", err
 	}
 
+	s.recordPV(ctx, fullShortURL, route.GID)
 	return link.OriginURL, nil
+}
+
+var accessStatsTZ = time.FixedZone("UTC+8", 8*60*60)
+
+func accessStatsTime(now time.Time) (date time.Time, hour, weekday int) {
+	now = now.In(accessStatsTZ)
+	weekday = int(now.Weekday())
+	if weekday == 0 {
+		weekday = 7
+	}
+	return now, now.Hour(), weekday
+}
+
+func (s *ShortLinkService) recordPV(ctx context.Context, fullShortURL, gid string) {
+	statsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+
+	if strings.TrimSpace(gid) == "" {
+		route, err := s.routes.FindByFullShortURL(statsCtx, fullShortURL)
+		if err != nil {
+			log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+			return
+		}
+		gid = route.GID
+	}
+
+	now, hour, weekday := accessStatsTime(time.Now())
+	if err := s.stats.IncrPV(statsCtx, entity.LinkAccessStatsDO{
+		FullShortURL: fullShortURL,
+		GID:          gid,
+		Date:         now,
+		PV:           1,
+		UV:           0,
+		UIP:          0,
+		Hour:         hour,
+		Weekday:      weekday,
+	}); err != nil {
+		log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	}
 }

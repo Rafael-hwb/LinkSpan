@@ -18,6 +18,7 @@ import (
 func RegisterRoutes(ctx context.Context, r *gin.Engine, db *sql.DB, redisClient *redis.Client) error {
 	links := repository.NewShortLinkRepository(db)
 	routes := repository.NewShortLinkGotoRepository(db)
+	stats := repository.NewLinkAccessStatsRepository(db)
 	gotoCache := cache.NewShortLinkGotoCache(redisClient)
 	bloom := cache.NewShortLinkBloom(redisClient)
 	if err := bloom.Prepare(ctx); err != nil {
@@ -31,7 +32,7 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine, db *sql.DB, redisClient 
 	if err := bloom.MarkReady(ctx); err != nil {
 		return err
 	}
-	shortLinkService := service.NewShortLinkService(&links, routes, gotoCache, bloom)
+	shortLinkService := service.NewShortLinkService(&links, routes, stats, gotoCache, bloom)
 	urlTitleService := service.NewUrlTitleService()
 	recycleBinService := service.NewRecycleBinService(&links, gotoCache)
 	router.Register(r, handler.NewShortLinkHandler(shortLinkService), handler.NewUrlTitleHandler(urlTitleService), handler.NewRecycleBinHandler(recycleBinService))
