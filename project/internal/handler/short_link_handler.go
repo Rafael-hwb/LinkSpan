@@ -85,7 +85,8 @@ func (h *ShortLinkHandler) RestoreURL(c *gin.Context) {
 	}
 
 	fullShortURL := c.Request.Host + "/" + path
-	origin, err := h.service.RestoreURL(c.Request.Context(), fullShortURL)
+	uvFromRequest, _ := c.Cookie("uv")
+	origin, uvCookie, err := h.service.RestoreURL(c.Request.Context(), fullShortURL, uvFromRequest)
 	if err != nil {
 		if errors.Is(err, service.ErrShortLinkNotFound) {
 			c.Redirect(http.StatusFound, "/page/notfound")
@@ -93,6 +94,15 @@ func (h *ShortLinkHandler) RestoreURL(c *gin.Context) {
 		}
 		_ = c.Error(err)
 		return
+	}
+	if uvCookie != nil {
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name:     "uv",
+			Value:    uvCookie.Value,
+			Path:     uvCookie.Path,
+			MaxAge:   uvCookie.MaxAge,
+			HttpOnly: true,
+		})
 	}
 	c.Redirect(http.StatusFound, origin)
 }

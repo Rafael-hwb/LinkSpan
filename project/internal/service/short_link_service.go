@@ -30,19 +30,31 @@ type ShortLinkService struct {
 	stats  *repository.LinkAccessStatsRepository
 	cache  *cache.ShortLinkGotoCache
 	bloom  *cache.ShortLinkBloom
+	uv     *cache.ShortLinkUVCache
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache) *ShortLinkService {
 	return &ShortLinkService{
 		links:  links,
 		routes: routes,
 		stats:  stats,
 		cache:  cache,
 		bloom:  bloom,
+		uv:     uv,
 	}
 }
 
 var ErrShortLinkNotFound = errors.New("short link not found")
+
+// UVCookie 只在需要给浏览器下发新访客标识时非空。
+// Handler 必须在 302 之前写入，失败跳转不要写。
+type UVCookie struct {
+	Value  string
+	Path   string
+	MaxAge int
+}
+
+const uvCookieMaxAge = 60 * 60 * 24 * 30
 
 func (s *ShortLinkService) Create(ctx context.Context, request req.ShortLinkCreateReq) (resp.ShortLinkCreateResp, error) {
 	var response resp.ShortLinkCreateResp
@@ -197,77 +209,74 @@ func (s *ShortLinkService) Update(ctx context.Context, request req.ShortLinkUpda
 	return s.links.Update(ctx, link)
 }
 
-func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL string) (string, error) {
+func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromRequest string) (string, *UVCookie, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
-		return "", err
+		return "", nil, err
 	} else if ok {
-		s.recordPV(ctx, fullShortURL, "")
-		return origin, nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest), nil
 	}
 
 	exists, err := s.bloom.Contains(ctx, fullShortURL)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !exists {
-		return "", ErrShortLinkNotFound
+		return "", nil, ErrShortLinkNotFound
 	}
 
 	if isNull, err := s.cache.GetNull(ctx, fullShortURL); err != nil {
-		return "", err
+		return "", nil, err
 	} else if isNull {
-		return "", ErrShortLinkNotFound
+		return "", nil, ErrShortLinkNotFound
 	}
 
 	token, err := s.cache.Lock(ctx, fullShortURL)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer s.cache.Unlock(fullShortURL, token)
 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
-		return "", err
+		return "", nil, err
 	} else if ok {
-		s.recordPV(ctx, fullShortURL, "")
-		return origin, nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest), nil
 	}
 
 	route, err := s.routes.FindByFullShortURL(ctx, fullShortURL)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			if err := s.cache.SetNull(ctx, fullShortURL); err != nil {
-				return "", err
+				return "", nil, err
 			}
-			return "", ErrShortLinkNotFound
+			return "", nil, ErrShortLinkNotFound
 		}
-		return "", err
+		return "", nil, err
 	}
 
 	link, err := s.links.FindEnabledByGIDAndFullShortURL(ctx, route.GID, route.FullShortURL)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			if err := s.cache.SetNull(ctx, fullShortURL); err != nil {
-				return "", err
+				return "", nil, err
 			}
-			return "", ErrShortLinkNotFound
+			return "", nil, ErrShortLinkNotFound
 		}
-		return "", err
+		return "", nil, err
 	}
 	if link.ValidDate != nil && link.ValidDate.Before(time.Now()) {
 		if err := s.cache.SetNull(ctx, fullShortURL); err != nil {
-			return "", err
+			return "", nil, err
 		}
-		return "", ErrShortLinkNotFound
+		return "", nil, ErrShortLinkNotFound
 	}
 	if err := s.cache.SetWithTTL(ctx, fullShortURL, link.OriginURL, toolkit.LinkCacheValidTime(link.ValidDate)); err != nil {
-		return "", err
+		return "", nil, err
 	}
 
-	s.recordPV(ctx, fullShortURL, route.GID)
-	return link.OriginURL, nil
+	return link.OriginURL, s.recordAccessStats(ctx, fullShortURL, route.GID, uvFromRequest), nil
 }
 
 var accessStatsTZ = time.FixedZone("UTC+8", 8*60*60)
@@ -281,30 +290,73 @@ func accessStatsTime(now time.Time) (date time.Time, hour, weekday int) {
 	return now, now.Hour(), weekday
 }
 
-func (s *ShortLinkService) recordPV(ctx context.Context, fullShortURL, gid string) {
+func uvCookiePath(fullShortURL string) string {
+	_, path, ok := strings.Cut(fullShortURL, "/")
+	if !ok || path == "" {
+		return "/"
+	}
+	return "/" + path
+}
+
+func newUVID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
+func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, gid, uvFromRequest string) *UVCookie {
 	statsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
+
+	var cookie *UVCookie
+	uvID := strings.TrimSpace(uvFromRequest)
+	if uvID == "" {
+		generated, err := newUVID()
+		if err != nil {
+			log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+		} else {
+			uvID = generated
+			cookie = &UVCookie{Value: generated, Path: uvCookiePath(fullShortURL), MaxAge: uvCookieMaxAge}
+		}
+	}
 
 	if strings.TrimSpace(gid) == "" {
 		route, err := s.routes.FindByFullShortURL(statsCtx, fullShortURL)
 		if err != nil {
 			log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
-			return
+			return cookie
 		}
 		gid = route.GID
 	}
 
+	uvDelta := 0
+	if uvID != "" {
+		redisCtx, redisCancel := context.WithTimeout(statsCtx, 400*time.Millisecond)
+		added, err := s.uv.Add(redisCtx, fullShortURL, uvID)
+		redisCancel()
+		if err != nil {
+			log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+		} else if added {
+			uvDelta = 1
+		}
+	}
+
 	now, hour, weekday := accessStatsTime(time.Now())
-	if err := s.stats.IncrPV(statsCtx, entity.LinkAccessStatsDO{
+	if err := s.stats.IncrAccessStats(statsCtx, entity.LinkAccessStatsDO{
 		FullShortURL: fullShortURL,
 		GID:          gid,
 		Date:         now,
 		PV:           1,
-		UV:           0,
+		UV:           uvDelta,
 		UIP:          0,
 		Hour:         hour,
 		Weekday:      weekday,
 	}); err != nil {
 		log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
 	}
+	return cookie
 }
