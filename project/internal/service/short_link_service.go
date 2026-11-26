@@ -35,9 +35,10 @@ type ShortLinkService struct {
 	uip     *cache.ShortLinkUIPCache
 	locale  *repository.LinkLocaleStatsRepository
 	locator *amap.Client
+	os      *repository.LinkOsStatsRepository
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client, os *repository.LinkOsStatsRepository) *ShortLinkService {
 	return &ShortLinkService{
 		links:   links,
 		routes:  routes,
@@ -48,6 +49,7 @@ func NewShortLinkService(links *repository.ShortLinkRepository, routes *reposito
 		uip:     uip,
 		locale:  locale,
 		locator: locator,
+		os:      os,
 	}
 }
 
@@ -216,14 +218,14 @@ func (s *ShortLinkService) Update(ctx context.Context, request req.ShortLinkUpda
 	return s.links.Update(ctx, link)
 }
 
-func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromRequest, clientIP string) (string, *UVCookie, error) {
+func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromRequest, clientIP, userAgent string) (string, *UVCookie, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", nil, err
 	} else if ok {
-		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP), nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP, userAgent), nil
 	}
 
 	exists, err := s.bloom.Contains(ctx, fullShortURL)
@@ -249,7 +251,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromR
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", nil, err
 	} else if ok {
-		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP), nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP, userAgent), nil
 	}
 
 	route, err := s.routes.FindByFullShortURL(ctx, fullShortURL)
@@ -283,7 +285,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromR
 		return "", nil, err
 	}
 
-	return link.OriginURL, s.recordAccessStats(ctx, fullShortURL, route.GID, uvFromRequest, clientIP), nil
+	return link.OriginURL, s.recordAccessStats(ctx, fullShortURL, route.GID, uvFromRequest, clientIP, userAgent), nil
 }
 
 var accessStatsTZ = time.FixedZone("UTC+8", 8*60*60)
@@ -315,7 +317,7 @@ func newUVID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, gid, uvFromRequest, clientIP string) *UVCookie {
+func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, gid, uvFromRequest, clientIP, userAgent string) *UVCookie {
 	statsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 
@@ -377,11 +379,29 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 	}); err != nil {
 		log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
 	} else {
+		s.recordOsStats(ctx, fullShortURL, gid, userAgent, now)
 		s.recordLocaleStats(ctx, fullShortURL, gid, clientIP, now)
 	}
 	return cookie
 }
 
+func (s *ShortLinkService) recordOsStats(ctx context.Context, fullShortURL, gid, userAgent string, date time.Time) {
+	if s.os == nil {
+		return
+	}
+	osCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 200*time.Millisecond)
+	defer cancel()
+
+	if err := s.os.IncrOsStats(osCtx, entity.LinkOsStatsDO{
+		FullShortURL: fullShortURL,
+		GID:          gid,
+		Date:         date,
+		Cnt:          1,
+		OS:           toolkit.OS(userAgent),
+	}); err != nil {
+		log.Printf("短链接操作系统访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	}
+}
 func (s *ShortLinkService) recordLocaleStats(ctx context.Context, fullShortURL, gid, clientIP string, date time.Time) {
 	if s.locale == nil || s.locator == nil || strings.TrimSpace(clientIP) == "" {
 		return

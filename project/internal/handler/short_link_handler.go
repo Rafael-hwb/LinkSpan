@@ -88,7 +88,8 @@ func (h *ShortLinkHandler) RestoreURL(c *gin.Context) {
 	fullShortURL := c.Request.Host + "/" + path
 	uvFromRequest, _ := c.Cookie("uv")
 	clientIP := toolkit.ActualIP(c.Request)
-	origin, uvCookie, err := h.service.RestoreURL(c.Request.Context(), fullShortURL, uvFromRequest, clientIP)
+	userAgent := c.Request.UserAgent()
+	origin, uvCookie, err := h.service.RestoreURL(c.Request.Context(), fullShortURL, uvFromRequest, clientIP, userAgent)
 	if err != nil {
 		if errors.Is(err, service.ErrShortLinkNotFound) {
 			c.Redirect(http.StatusFound, "/page/notfound")

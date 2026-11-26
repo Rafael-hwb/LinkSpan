@@ -56,3 +56,75 @@ func TestActualIP(t *testing.T) {
 		})
 	}
 }
+
+func TestOS(t *testing.T) {
+	tests := []struct {
+		name      string
+		userAgent string
+		want      string
+	}{
+		{
+			name:      "windows chrome",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+			want:      "Windows",
+		},
+		{
+			name:      "macos chrome",
+			userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+			want:      "Mac OS",
+		},
+		{
+			name:      "linux desktop without android",
+			userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+			want:      "Linux",
+		},
+		{
+			name:      "android matches linux first",
+			userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+			want:      "Linux",
+		},
+		{
+			name:      "iphone matches mac first",
+			userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+			want:      "Mac OS",
+		},
+		{
+			name:      "ipad matches mac first",
+			userAgent: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+			want:      "Mac OS",
+		},
+		{
+			name:      "edge on windows is still windows",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+			want:      "Windows",
+		},
+		{
+			name:      "case insensitive windows",
+			userAgent: "WINDOWS NT 10.0",
+			want:      "Windows",
+		},
+		{
+			name:      "empty is unknown",
+			userAgent: "",
+			want:      "Unknown",
+		},
+		{
+			name:      "blank is unknown",
+			userAgent: "   ",
+			want:      "Unknown",
+		},
+		{
+			name:      "unrecognized is unknown",
+			userAgent: "curl/8.4.0",
+			want:      "Unknown",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := OS(tt.userAgent); got != tt.want {
+				t.Fatalf("OS() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

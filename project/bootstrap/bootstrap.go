@@ -46,7 +46,8 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine, db *sql.DB, redisClient 
 	} else {
 		locator = amap.NewClient(key, 300*time.Millisecond)
 	}
-	shortLinkService := service.NewShortLinkService(&links, routes, stats, gotoCache, bloom, uvCache, uipCache, localeStats, locator)
+	osStats := repository.NewLinkOsStatsRepository(db)
+	shortLinkService := service.NewShortLinkService(&links, routes, stats, gotoCache, bloom, uvCache, uipCache, localeStats, locator, osStats)
 	urlTitleService := service.NewUrlTitleService()
 	recycleBinService := service.NewRecycleBinService(&links, gotoCache)
 	router.Register(r, handler.NewShortLinkHandler(shortLinkService), handler.NewUrlTitleHandler(urlTitleService), handler.NewRecycleBinHandler(recycleBinService))

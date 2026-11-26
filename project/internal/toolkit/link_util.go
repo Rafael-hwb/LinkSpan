@@ -52,3 +52,24 @@ func ActualIP(r *http.Request) string {
 func isInvalidIP(ip string) bool {
 	return ip == "" || strings.EqualFold(ip, "unknown")
 }
+
+// OS 对照原版 Java LinkUtil.getOs 的子串顺序判断操作系统。
+// 常见移动 UA 会被误判：Android 含 linux，结果是 Linux；iPhone/iPad 含 mac，结果是 Mac OS。
+// 空或全空白返回 Unknown，避免 Java 首版在 User-Agent 缺失时 NPE。
+func OS(userAgent string) string {
+	ua := strings.ToLower(userAgent)
+	switch {
+	case strings.Contains(ua, "windows"):
+		return "Windows"
+	case strings.Contains(ua, "mac"):
+		return "Mac OS"
+	case strings.Contains(ua, "linux"):
+		return "Linux"
+	case strings.Contains(ua, "android"):
+		return "Android"
+	case strings.Contains(ua, "iphone"), strings.Contains(ua, "ipad"):
+		return "iOS"
+	default:
+		return "Unknown"
+	}
+}
