@@ -4,7 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
+	"os"
+	"strings"
+	"time"
 
+	"linkspan/project/internal/amap"
 	"linkspan/project/internal/cache"
 	"linkspan/project/internal/handler"
 	"linkspan/project/internal/repository"
@@ -34,7 +39,14 @@ func RegisterRoutes(ctx context.Context, r *gin.Engine, db *sql.DB, redisClient 
 	if err := bloom.MarkReady(ctx); err != nil {
 		return err
 	}
-	shortLinkService := service.NewShortLinkService(&links, routes, stats, gotoCache, bloom, uvCache, uipCache)
+	localeStats := repository.NewLinkLocaleStatsRepository(db)
+	var locator *amap.Client
+	if key := strings.TrimSpace(os.Getenv("LINKSPAN_AMAP_KEY")); key == "" {
+		log.Printf("未设置 LINKSPAN_AMAP_KEY，跳转将跳过地区统计")
+	} else {
+		locator = amap.NewClient(key, 300*time.Millisecond)
+	}
+	shortLinkService := service.NewShortLinkService(&links, routes, stats, gotoCache, bloom, uvCache, uipCache, localeStats, locator)
 	urlTitleService := service.NewUrlTitleService()
 	recycleBinService := service.NewRecycleBinService(&links, gotoCache)
 	router.Register(r, handler.NewShortLinkHandler(shortLinkService), handler.NewUrlTitleHandler(urlTitleService), handler.NewRecycleBinHandler(recycleBinService))

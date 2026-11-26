@@ -14,6 +14,7 @@ import (
 
 	"linkspan/internal/common/convention/errorcode"
 	"linkspan/internal/common/convention/exception"
+	"linkspan/project/internal/amap"
 	"linkspan/project/internal/cache"
 	"linkspan/project/internal/dao/entity"
 	"linkspan/project/internal/dto/req"
@@ -25,24 +26,28 @@ import (
 )
 
 type ShortLinkService struct {
-	links  *repository.ShortLinkRepository
-	routes *repository.ShortLinkGotoRepository
-	stats  *repository.LinkAccessStatsRepository
-	cache  *cache.ShortLinkGotoCache
-	bloom  *cache.ShortLinkBloom
-	uv     *cache.ShortLinkUVCache
-	uip    *cache.ShortLinkUIPCache
+	links   *repository.ShortLinkRepository
+	routes  *repository.ShortLinkGotoRepository
+	stats   *repository.LinkAccessStatsRepository
+	cache   *cache.ShortLinkGotoCache
+	bloom   *cache.ShortLinkBloom
+	uv      *cache.ShortLinkUVCache
+	uip     *cache.ShortLinkUIPCache
+	locale  *repository.LinkLocaleStatsRepository
+	locator *amap.Client
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client) *ShortLinkService {
 	return &ShortLinkService{
-		links:  links,
-		routes: routes,
-		stats:  stats,
-		cache:  cache,
-		bloom:  bloom,
-		uv:     uv,
-		uip:    uip,
+		links:   links,
+		routes:  routes,
+		stats:   stats,
+		cache:   cache,
+		bloom:   bloom,
+		uv:      uv,
+		uip:     uip,
+		locale:  locale,
+		locator: locator,
 	}
 }
 
@@ -371,6 +376,38 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 		Weekday:      weekday,
 	}); err != nil {
 		log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	} else {
+		s.recordLocaleStats(ctx, fullShortURL, gid, clientIP, now)
 	}
 	return cookie
+}
+
+func (s *ShortLinkService) recordLocaleStats(ctx context.Context, fullShortURL, gid, clientIP string, date time.Time) {
+	if s.locale == nil || s.locator == nil || strings.TrimSpace(clientIP) == "" {
+		return
+	}
+	localeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 300*time.Millisecond)
+	defer cancel()
+
+	loc, err := s.locator.Locate(localeCtx, clientIP)
+	if err != nil {
+		log.Printf("短链接地区访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+		return
+	}
+	province, city, adcode := loc.Province, loc.City, loc.Adcode
+	if loc.Unknown {
+		province, city, adcode = "未知", "未知", "未知"
+	}
+	if err := s.locale.IncrLocaleStats(localeCtx, entity.LinkLocaleStatsDO{
+		FullShortURL: fullShortURL,
+		GID:          gid,
+		Date:         date,
+		Cnt:          1,
+		Province:     province,
+		City:         city,
+		Adcode:       adcode,
+		Country:      "中国",
+	}); err != nil {
+		log.Printf("短链接地区访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	}
 }
