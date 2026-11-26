@@ -31,9 +31,10 @@ type ShortLinkService struct {
 	cache  *cache.ShortLinkGotoCache
 	bloom  *cache.ShortLinkBloom
 	uv     *cache.ShortLinkUVCache
+	uip    *cache.ShortLinkUIPCache
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache) *ShortLinkService {
 	return &ShortLinkService{
 		links:  links,
 		routes: routes,
@@ -41,6 +42,7 @@ func NewShortLinkService(links *repository.ShortLinkRepository, routes *reposito
 		cache:  cache,
 		bloom:  bloom,
 		uv:     uv,
+		uip:    uip,
 	}
 }
 
@@ -209,14 +211,14 @@ func (s *ShortLinkService) Update(ctx context.Context, request req.ShortLinkUpda
 	return s.links.Update(ctx, link)
 }
 
-func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromRequest string) (string, *UVCookie, error) {
+func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromRequest, clientIP string) (string, *UVCookie, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", nil, err
 	} else if ok {
-		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest), nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP), nil
 	}
 
 	exists, err := s.bloom.Contains(ctx, fullShortURL)
@@ -242,7 +244,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromR
 	if origin, ok, err := s.cache.Get(ctx, fullShortURL); err != nil {
 		return "", nil, err
 	} else if ok {
-		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest), nil
+		return origin, s.recordAccessStats(ctx, fullShortURL, "", uvFromRequest, clientIP), nil
 	}
 
 	route, err := s.routes.FindByFullShortURL(ctx, fullShortURL)
@@ -276,7 +278,7 @@ func (s *ShortLinkService) RestoreURL(ctx context.Context, fullShortURL, uvFromR
 		return "", nil, err
 	}
 
-	return link.OriginURL, s.recordAccessStats(ctx, fullShortURL, route.GID, uvFromRequest), nil
+	return link.OriginURL, s.recordAccessStats(ctx, fullShortURL, route.GID, uvFromRequest, clientIP), nil
 }
 
 var accessStatsTZ = time.FixedZone("UTC+8", 8*60*60)
@@ -308,7 +310,7 @@ func newUVID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, gid, uvFromRequest string) *UVCookie {
+func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, gid, uvFromRequest, clientIP string) *UVCookie {
 	statsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 
@@ -334,15 +336,27 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 	}
 
 	uvDelta := 0
-	if uvID != "" {
+	uipDelta := 0
+	clientIP = strings.TrimSpace(clientIP)
+	if (uvID != "" && s.uv != nil) || (clientIP != "" && s.uip != nil) {
 		redisCtx, redisCancel := context.WithTimeout(statsCtx, 400*time.Millisecond)
-		added, err := s.uv.Add(redisCtx, fullShortURL, uvID)
-		redisCancel()
-		if err != nil {
-			log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
-		} else if added {
-			uvDelta = 1
+		if uvID != "" && s.uv != nil {
+			added, err := s.uv.Add(redisCtx, fullShortURL, uvID)
+			if err != nil {
+				log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+			} else if added {
+				uvDelta = 1
+			}
 		}
+		if clientIP != "" && s.uip != nil {
+			added, err := s.uip.Add(redisCtx, fullShortURL, clientIP)
+			if err != nil {
+				log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+			} else if added {
+				uipDelta = 1
+			}
+		}
+		redisCancel()
 	}
 
 	now, hour, weekday := accessStatsTime(time.Now())
@@ -352,7 +366,7 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 		Date:         now,
 		PV:           1,
 		UV:           uvDelta,
-		UIP:          0,
+		UIP:          uipDelta,
 		Hour:         hour,
 		Weekday:      weekday,
 	}); err != nil {

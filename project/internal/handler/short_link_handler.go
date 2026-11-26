@@ -10,6 +10,7 @@ import (
 	"linkspan/internal/common/convention/result"
 	"linkspan/project/internal/dto/req"
 	"linkspan/project/internal/service"
+	"linkspan/project/internal/toolkit"
 
 	"github.com/gin-gonic/gin"
 )
@@ -86,7 +87,8 @@ func (h *ShortLinkHandler) RestoreURL(c *gin.Context) {
 
 	fullShortURL := c.Request.Host + "/" + path
 	uvFromRequest, _ := c.Cookie("uv")
-	origin, uvCookie, err := h.service.RestoreURL(c.Request.Context(), fullShortURL, uvFromRequest)
+	clientIP := toolkit.ActualIP(c.Request)
+	origin, uvCookie, err := h.service.RestoreURL(c.Request.Context(), fullShortURL, uvFromRequest, clientIP)
 	if err != nil {
 		if errors.Is(err, service.ErrShortLinkNotFound) {
 			c.Redirect(http.StatusFound, "/page/notfound")
