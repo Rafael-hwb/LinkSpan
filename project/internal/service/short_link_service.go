@@ -36,9 +36,10 @@ type ShortLinkService struct {
 	locale  *repository.LinkLocaleStatsRepository
 	locator *amap.Client
 	os      *repository.LinkOsStatsRepository
+	browser *repository.LinkBrowserStatsRepository
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client, os *repository.LinkOsStatsRepository) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client, os *repository.LinkOsStatsRepository, browser *repository.LinkBrowserStatsRepository) *ShortLinkService {
 	return &ShortLinkService{
 		links:   links,
 		routes:  routes,
@@ -50,6 +51,7 @@ func NewShortLinkService(links *repository.ShortLinkRepository, routes *reposito
 		locale:  locale,
 		locator: locator,
 		os:      os,
+		browser: browser,
 	}
 }
 
@@ -380,6 +382,7 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 		log.Printf("短链接访问量统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
 	} else {
 		s.recordOsStats(ctx, fullShortURL, gid, userAgent, now)
+		s.recordBrowserStats(ctx, fullShortURL, gid, userAgent, now)
 		s.recordLocaleStats(ctx, fullShortURL, gid, clientIP, now)
 	}
 	return cookie
@@ -402,6 +405,24 @@ func (s *ShortLinkService) recordOsStats(ctx context.Context, fullShortURL, gid,
 		log.Printf("短链接操作系统访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
 	}
 }
+func (s *ShortLinkService) recordBrowserStats(ctx context.Context, fullShortURL, gid, userAgent string, date time.Time) {
+	if s.browser == nil {
+		return
+	}
+	browserCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 200*time.Millisecond)
+	defer cancel()
+
+	if err := s.browser.IncrBrowserStats(browserCtx, entity.LinkBrowserStatsDO{
+		FullShortURL: fullShortURL,
+		GID:          gid,
+		Date:         date,
+		Cnt:          1,
+		Browser:      toolkit.Browser(userAgent),
+	}); err != nil {
+		log.Printf("短链接浏览器访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	}
+}
+
 func (s *ShortLinkService) recordLocaleStats(ctx context.Context, fullShortURL, gid, clientIP string, date time.Time) {
 	if s.locale == nil || s.locator == nil || strings.TrimSpace(clientIP) == "" {
 		return

@@ -128,3 +128,90 @@ func TestOS(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowser(t *testing.T) {
+	tests := []struct {
+		name      string
+		userAgent string
+		want      string
+	}{
+		{
+			name:      "edge matches edg before chrome",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+			want:      "Microsoft Edge",
+		},
+		{
+			name:      "legacy edge token still matches edg",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/64.0.3282.140 Safari/537.36 Edge/17.17134",
+			want:      "Microsoft Edge",
+		},
+		{
+			name:      "chrome matches chrome before safari",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+			want:      "Google Chrome",
+		},
+		{
+			name:      "firefox",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+			want:      "Mozilla Firefox",
+		},
+		{
+			name:      "safari without chrome",
+			userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+			want:      "Apple Safari",
+		},
+		{
+			name:      "legacy opera without chrome",
+			userAgent: "Opera/9.80 (Windows NT 6.1; WOW64) Presto/2.12.388 Version/12.18",
+			want:      "Opera",
+		},
+		{
+			name:      "modern opera opr matches chrome first",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 OPR/106.0.0.0",
+			want:      "Google Chrome",
+		},
+		{
+			name:      "ios chrome crios matches safari",
+			userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1",
+			want:      "Apple Safari",
+		},
+		{
+			name:      "internet explorer trident",
+			userAgent: "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko",
+			want:      "Internet Explorer",
+		},
+		{
+			name:      "internet explorer msie",
+			userAgent: "Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 6.1)",
+			want:      "Internet Explorer",
+		},
+		{
+			name:      "case insensitive edge",
+			userAgent: "CHROME/120.0.0.0 EDG/120.0.0.0",
+			want:      "Microsoft Edge",
+		},
+		{
+			name:      "empty is unknown",
+			userAgent: "",
+			want:      "Unknown",
+		},
+		{
+			name:      "blank is unknown",
+			userAgent: "   ",
+			want:      "Unknown",
+		},
+		{
+			name:      "unrecognized is unknown",
+			userAgent: "curl/8.4.0",
+			want:      "Unknown",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Browser(tt.userAgent); got != tt.want {
+				t.Fatalf("Browser() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

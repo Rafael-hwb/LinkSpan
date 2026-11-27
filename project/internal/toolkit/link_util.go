@@ -73,3 +73,27 @@ func OS(userAgent string) string {
 		return "Unknown"
 	}
 }
+
+// Browser 对照原版 Java LinkUtil.getBrowser 的子串顺序判断浏览器。
+// Edge 必须排在 Chrome 前面，否则同时含 Edg/ 与 Chrome/ 的 UA 会被记成 Google Chrome。
+// 现代 Opera（OPR/ + Chrome/）和 iOS 上的 Chrome（CriOS）会按首版规则被误判，不要自行改顺序。
+// 空或全空白返回 Unknown，避免 Java 首版在 User-Agent 缺失时 NPE。
+func Browser(userAgent string) string {
+	ua := strings.ToLower(userAgent)
+	switch {
+	case strings.Contains(ua, "edg"):
+		return "Microsoft Edge"
+	case strings.Contains(ua, "chrome"):
+		return "Google Chrome"
+	case strings.Contains(ua, "firefox"):
+		return "Mozilla Firefox"
+	case strings.Contains(ua, "safari"):
+		return "Apple Safari"
+	case strings.Contains(ua, "opera"):
+		return "Opera"
+	case strings.Contains(ua, "msie"), strings.Contains(ua, "trident"):
+		return "Internet Explorer"
+	default:
+		return "Unknown"
+	}
+}
