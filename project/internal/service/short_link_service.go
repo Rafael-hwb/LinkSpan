@@ -26,32 +26,34 @@ import (
 )
 
 type ShortLinkService struct {
-	links   *repository.ShortLinkRepository
-	routes  *repository.ShortLinkGotoRepository
-	stats   *repository.LinkAccessStatsRepository
-	cache   *cache.ShortLinkGotoCache
-	bloom   *cache.ShortLinkBloom
-	uv      *cache.ShortLinkUVCache
-	uip     *cache.ShortLinkUIPCache
-	locale  *repository.LinkLocaleStatsRepository
-	locator *amap.Client
-	os      *repository.LinkOsStatsRepository
-	browser *repository.LinkBrowserStatsRepository
+	links      *repository.ShortLinkRepository
+	routes     *repository.ShortLinkGotoRepository
+	stats      *repository.LinkAccessStatsRepository
+	cache      *cache.ShortLinkGotoCache
+	bloom      *cache.ShortLinkBloom
+	uv         *cache.ShortLinkUVCache
+	uip        *cache.ShortLinkUIPCache
+	locale     *repository.LinkLocaleStatsRepository
+	locator    *amap.Client
+	os         *repository.LinkOsStatsRepository
+	browser    *repository.LinkBrowserStatsRepository
+	accessLogs *repository.LinkAccessLogsRepository
 }
 
-func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client, os *repository.LinkOsStatsRepository, browser *repository.LinkBrowserStatsRepository) *ShortLinkService {
+func NewShortLinkService(links *repository.ShortLinkRepository, routes *repository.ShortLinkGotoRepository, stats *repository.LinkAccessStatsRepository, cache *cache.ShortLinkGotoCache, bloom *cache.ShortLinkBloom, uv *cache.ShortLinkUVCache, uip *cache.ShortLinkUIPCache, locale *repository.LinkLocaleStatsRepository, locator *amap.Client, os *repository.LinkOsStatsRepository, browser *repository.LinkBrowserStatsRepository, accessLogs *repository.LinkAccessLogsRepository) *ShortLinkService {
 	return &ShortLinkService{
-		links:   links,
-		routes:  routes,
-		stats:   stats,
-		cache:   cache,
-		bloom:   bloom,
-		uv:      uv,
-		uip:     uip,
-		locale:  locale,
-		locator: locator,
-		os:      os,
-		browser: browser,
+		links:      links,
+		routes:     routes,
+		stats:      stats,
+		cache:      cache,
+		bloom:      bloom,
+		uv:         uv,
+		uip:        uip,
+		locale:     locale,
+		locator:    locator,
+		os:         os,
+		browser:    browser,
+		accessLogs: accessLogs,
 	}
 }
 
@@ -383,6 +385,7 @@ func (s *ShortLinkService) recordAccessStats(ctx context.Context, fullShortURL, 
 	} else {
 		s.recordOsStats(ctx, fullShortURL, gid, userAgent, now)
 		s.recordBrowserStats(ctx, fullShortURL, gid, userAgent, now)
+		s.recordAccessLogs(ctx, fullShortURL, gid, uvID, clientIP, userAgent, now)
 		s.recordLocaleStats(ctx, fullShortURL, gid, clientIP, now)
 	}
 	return cookie
@@ -420,6 +423,26 @@ func (s *ShortLinkService) recordBrowserStats(ctx context.Context, fullShortURL,
 		Browser:      toolkit.Browser(userAgent),
 	}); err != nil {
 		log.Printf("短链接浏览器访问统计异常 fullShortUrl=%s error=%v", fullShortURL, err)
+	}
+}
+
+func (s *ShortLinkService) recordAccessLogs(ctx context.Context, fullShortURL, gid, uvID, clientIP, userAgent string, now time.Time) {
+	if s.accessLogs == nil {
+		return
+	}
+	logsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 200*time.Millisecond)
+	defer cancel()
+
+	if err := s.accessLogs.InsertAccessLog(logsCtx, entity.LinkAccessLogsDO{
+		FullShortURL: fullShortURL,
+		GID:          gid,
+		User:         uvID,
+		IP:           clientIP,
+		Browser:      toolkit.Browser(userAgent),
+		OS:           toolkit.OS(userAgent),
+		CreateTime:   now,
+	}); err != nil {
+		log.Printf("短链接访问日志记录异常 fullShortUrl=%s error=%v", fullShortURL, err)
 	}
 }
 

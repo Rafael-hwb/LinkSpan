@@ -77,3 +77,22 @@ CREATE TABLE IF NOT EXISTS `t_link_browser_stats`
     PRIMARY KEY (`id`),
     UNIQUE KEY `idx_unique_browser_stats` (`full_short_url`,`gid`,`date`,`browser`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 访问日志：每次成功跳转插入一行，供后续高频 IP、访客类型和访问记录使用。
+-- 这不是累加表，不要加 (full_short_url, gid, date, ip) 这类唯一键。
+-- 首版实体没有 device、network、locale；正式 dump 里那三列是后补的，本节不要提前加。
+-- 也不要提前按后期重构去掉 gid，或加上 idx_full_short_url。
+CREATE TABLE IF NOT EXISTS `t_link_access_logs`
+(
+    `id`             bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+    `full_short_url` varchar(128) DEFAULT NULL COMMENT '完整短链接',
+    `gid`            varchar(32)  DEFAULT 'default' COMMENT '分组标识',
+    `user`           varchar(64)  DEFAULT NULL COMMENT '用户信息',
+    `ip`             varchar(64)  DEFAULT NULL COMMENT 'IP',
+    `browser`        varchar(64)  DEFAULT NULL COMMENT '浏览器',
+    `os`             varchar(64)  DEFAULT NULL COMMENT '操作系统',
+    `create_time`    datetime     DEFAULT NULL COMMENT '创建时间',
+    `update_time`    datetime     DEFAULT NULL COMMENT '修改时间',
+    `del_flag`       tinyint      DEFAULT NULL COMMENT '删除标识 0：未删除 1：已删除',
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
